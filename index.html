@@ -115,7 +115,7 @@ table.tt td { padding:4px 6px 4px 0; vertical-align:middle; }
       <div class="o"><h3>Biên bản quyết toán</h3><p id="moQT">Cần hợp đồng + hoá đơn.</p>
         <div class="nhom"><button class="nut chinh" data-mau="quyet-toan">Tải biên bản (Word)</button><button class="nut" data-pdf="quyet-toan">PDF</button></div></div>
     </div>
-    <p class="hd"><b>PDF có dấu:</b> bấm nút → hiện hộp In → ở ô <b>Máy in / Đích</b> chọn <b>"Lưu dưới dạng PDF"</b> (Save as PDF) → <b>Lưu</b>. Chrome nhớ lựa chọn này cho lần sau. Bản "Word không dấu" để in ra ký, đóng dấu thật.</p>
+    <p class="hd"><b>PDF có dấu:</b> bấm nút → hiện hộp In → ở ô <b>Máy in / Đích</b> chọn <b>"Lưu dưới dạng PDF"</b> (Save as PDF) → <b>Lưu</b>. Chrome nhớ lựa chọn này cho lần sau. Muốn PDF nằm chung thư mục 📁 thì lúc Lưu chọn đúng thư mục đó (Chrome nhớ cho lần sau); bản Word cùng nội dung máy đã tự lưu sẵn vào đó. Bản "Word không dấu" để in ra ký, đóng dấu thật.</p>
   </section>
 </main>
 <div id="vungIn"></div>
@@ -638,7 +638,9 @@ async function lamFile(mau, dau) {
 }
 document.querySelectorAll("[data-pdf]").forEach(b => b.onclick = async () => {
   const r = await lamFile(b.dataset.pdf, !!b.dataset.dau); if (!r) return;
-  try { await inPDF(r.out, r.ten); } catch (e) { alert("Không dựng được PDF: " + e.message + "\nChị dùng nút Word rồi Lưu thành PDF trong Word nhé."); }
+  const ten = tenKho(b.dataset.pdf, !!b.dataset.dau);
+  await luuVaoKho(ten, new Blob([r.out]));
+  try { await inPDF(r.out, ten.replace(/\.docx$/, "")); } catch (e) { alert("Không dựng được PDF: " + e.message + "\nChị dùng nút Word rồi Lưu thành PDF trong Word nhé."); }
 });
 document.querySelectorAll("[data-mau]").forEach(b => b.onclick = async () => {
   const mau = b.dataset.mau, dau = !!b.dataset.dau;
@@ -684,7 +686,7 @@ let TEP_HD = null; // file hợp đồng vừa kéo vào (để chép lại kèm
 const soHD = () => HDON && HDON.so_hdon ? String(Number(HDON.so_hdon) || HDON.so_hdon) : "";
 const tenKho = (mau, dau) => {
   const kh = A.tenNgan(HD && HD.a_ten), co = dau ? " (có dấu)" : "", n = soHD();
-  if (mau === "tam-ung") return `Đề nghị tạm ứng ${kh} ${(($("ngayVB").value || "").split("-").reverse().join("-"))}${co}.docx`;
+  if (mau === "tam-ung") return `${n ? n + ". " : ""}Đề nghị tạm ứng ${kh}${n ? "" : " " + ($("ngayVB").value || "").split("-").reverse().join("-")}${co}.docx`;
   return `${n ? n + ". " : ""}${mau === "de-nghi-tt" ? "Đề nghị thanh toán" : "Biên bản quyết toán"} ${kh}${co}.docx`;
 };
 async function thuMucHD() {
@@ -711,6 +713,8 @@ async function luuHoaDon(f) {
     await ghiTep(d, `${n}. Hoá đơn ${kh}${duoi(f.name)}`, f);
     let hd = TEP_HD, cu = [];
     // nguồn: file hợp đồng vừa kéo vào, không thì bản đã lưu (có số hoặc chưa); chỉ xoá bản chưa có số
+    const thua = []; for await (const [ten, c] of d.entries()) if (c.kind === "file" && /^Hoá đơn \d/.test(ten)) thua.push(ten);
+    for (const ten of thua) await d.removeEntry(ten);
     for await (const [ten, c] of d.entries()) if (c.kind === "file" && /^(\d+\. )?Hợp đồng /.test(ten)) { if (!/^\d/.test(ten)) cu.push(ten); if (!hd) hd = await c.getFile(); }
     if (hd) {
       await ghiTep(d, `${n}. Hợp đồng ${kh} - hoá đơn ${n}${duoi(hd.name)}`, hd);
