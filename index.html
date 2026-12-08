@@ -358,17 +358,21 @@ table.tt td { padding:4px 6px 4px 0; vertical-align:middle; }
     t = (t || "").replace(/\s+/g, " ").trim();
     if (!t || t !== t.toUpperCase()) return t; // đã viết thường sẵn: giữ nguyên
     const w = t.split(" "), ra = [];
-    let i = 0;
+    let i = 0, dauTen = 0; // dauTen: chữ đầu của phần tên riêng (sau loại hình/ngành nghề)
     while (i < w.length) { // phần loại hình / ngành nghề ở đầu
-      if (vietTat(w[i])) { ra.push(w[i]); i++; continue; }
+      if (vietTat(w[i])) { ra.push(w[i]); i++; if (/^(TNHH|MTV|CP|HTX)$/.test(w[i - 1])) dauTen = i; continue; }
       const cum = NGANH.map(c => c.split(" ")).find(c => c.every((x, j) => w[i + j] && kd(w[i + j].toLowerCase()) === kd(x)));
       if (!cum) break;
-      ra.push(...cum); i += cum.length; // viết theo chính tả chuẩn (bản scan hay đọc sai dấu: "CHUYỀN" -> "chuyển")
+      ra.push(...cum); i += cum.length; dauTen = i; // viết theo chính tả chuẩn (bản scan hay đọc sai dấu: "CHUYỀN" -> "chuyển")
     }
-    ra.push(...w.slice(i).map(x => vietTat(x) || x === "-" ? x : hoaChuDau(x))); // tên riêng
+    const rieng = w.slice(i).map(x => vietTat(x) || x === "-" ? x : hoaChuDau(x)); // tên riêng
+    ra.push(...rieng);
     const s = ra.join(" ");
+    tenThuong.ngan = [...w.slice(dauTen, i), ...rieng].join(" ") || s; // "Minh Khôi", "Quyền Hưng", "TVN - Stone": để đặt tên file
     return s[0].toUpperCase() + s.slice(1);
   }
+  // tên ngắn của khách (phần tên riêng): "CÔNG TY TNHH THƯƠNG MẠI VẬN CHUYỂN MINH KHÔI" -> "Minh Khôi"
+  const tenNgan = t => { const u = (t || "").trim(); if (!u) return ""; if (u !== u.toUpperCase()) return u.replace(/^(công ty|hợp tác xã)\s+(tnhh|cổ phần|cp)?\s*/i, ""); tenThuong(u); return tenThuong.ngan; };
 
   // ---------- số liệu cho từng mẫu ----------
   function giaTri(hd, hdon, them) {
@@ -398,7 +402,7 @@ table.tt td { padding:4px 6px 4px 0; vertical-align:middle; }
     return g;
   }
 
-  g.ACHAU = { dongChu, soVN, vn, tenThuong, vnLe, docSo, docHopDong, docHoaDon, dienXml, taoDocx, giaTri, xmlEsc, xmlUnesc, RE_P };
+  g.ACHAU = { dongChu, soVN, vn, tenThuong, tenNgan, vnLe, docSo, docHopDong, docHoaDon, dienXml, taoDocx, giaTri, xmlEsc, xmlUnesc, RE_P };
   if (typeof module !== "undefined") module.exports = g.ACHAU;
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
@@ -512,7 +516,8 @@ thaFile($("thaHD"), $("tepHD"), async f => {
   if (!HD || moi.so_hd !== HD.so_hd || !moi.so_hd) { HDON = null; $("oHDon").innerHTML = ""; $("tenHDon").textContent = ""; $("dsTT").innerHTML = ""; dongTT(); }
   HD = moi;
   veO($("oHD"), TRUONG_HD, HD); capNhat();
-  if (HD.so_hd || HD.a_ten) luuVaoKho("Hợp đồng - " + f.name, f);
+  TEP_HD = f;
+  if (HD.so_hd || HD.a_ten) luuVaoKho(`Hợp đồng ${A.tenNgan(HD.a_ten)} - ${f.name}`, f);
 });
 thaFile($("thaHDon"), $("tepHDon"), async f => {
   $("loiHDon").textContent = ""; docPDF.tienDo = m => $("tenHDon").textContent = m;
@@ -525,7 +530,7 @@ thaFile($("thaHDon"), $("tepHDon"), async f => {
     if (!HDON.tong_hdon) $("loiHDon").textContent = "Không thấy tổng tiền — có thể không phải hoá đơn GTGT. Chị kiểm lại các ô bên dưới.";
   } catch (e) { HDON = HDON || {}; $("loiHDon").innerHTML = e.message + `<br><small>Chẩn đoán (chụp gửi Đức): ${docPDF.chanDoan || (e && e.stack || "").slice(0, 200)}</small>`; }
   veO($("oHDon"), TRUONG_HDON, HDON); capNhat();
-  if (HDON && HDON.so_hdon) luuVaoKho(`Hoá đơn ${HDON.so_hdon} - ${f.name}`, f);
+  if (HDON && HDON.so_hdon) luuHoaDon(f);
 });
 
 function dongTT(ngay = "", tien = "") {
@@ -639,7 +644,7 @@ document.querySelectorAll("[data-mau]").forEach(b => b.onclick = async () => {
   const mau = b.dataset.mau, dau = !!b.dataset.dau;
   const r = await lamFile(mau, dau); if (!r) return;
   const out = r.out, ten = r.ten + ".docx";
-  luuVaoKho(ten, new Blob([out]));
+  luuVaoKho(tenKho(mau, dau), new Blob([out]));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
   a.download = ten; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -674,15 +679,44 @@ $("chonKho").onclick = async () => {
   await quyenKho(true); veKho();
 };
 $("choPhepKho").onclick = async () => { await quyenKho(true); veKho(); };
+let TEP_HD = null; // file hợp đồng vừa kéo vào (để chép lại kèm số hoá đơn)
+// tên file trong thư mục: bắt đầu bằng số hoá đơn để chị tìm nhanh — "81. Hợp đồng Minh Khôi - hoá đơn 81.pdf"
+const soHD = () => HDON && HDON.so_hdon ? String(Number(HDON.so_hdon) || HDON.so_hdon) : "";
+const tenKho = (mau, dau) => {
+  const kh = A.tenNgan(HD && HD.a_ten), co = dau ? " (có dấu)" : "", n = soHD();
+  if (mau === "tam-ung") return `Đề nghị tạm ứng ${kh} ${(($("ngayVB").value || "").split("-").reverse().join("-"))}${co}.docx`;
+  return `${n ? n + ". " : ""}${mau === "de-nghi-tt" ? "Đề nghị thanh toán" : "Biên bản quyết toán"} ${kh}${co}.docx`;
+};
+async function thuMucHD() {
+  const khach = tenSach(A.tenThuong(HD && HD.a_ten)) || "Chưa rõ khách hàng", so = tenSach(HD && HD.so_hd && HD.so_hd.replace(/\//g, "-")) || "Chưa rõ số hợp đồng";
+  return { d: await (await KHO.h.getDirectoryHandle(khach, { create: true })).getDirectoryHandle(so, { create: true }), cho: `${khach} › ${so}` };
+}
+const ghiTep = async (d, ten, tep) => { const w = await (await d.getFileHandle(tenSach(ten), { create: true })).createWritable(); await w.write(tep); await w.close(); };
 async function luuVaoKho(ten, tep) {
   if (!coKho || !KHO.h) return;
   if (!(await quyenKho(true))) { veKho(); return; }
   try {
-    const khach = tenSach(A.tenThuong(HD && HD.a_ten)) || "Chưa rõ khách hàng", so = tenSach(HD && HD.so_hd && HD.so_hd.replace(/\//g, "-")) || "Chưa rõ số hợp đồng";
-    const d = await (await KHO.h.getDirectoryHandle(khach, { create: true })).getDirectoryHandle(so, { create: true });
-    const w = await (await d.getFileHandle(tenSach(ten), { create: true })).createWritable();
-    await w.write(tep); await w.close();
-    veKho(`đã lưu “${tenSach(ten)}” vào ${khach} › ${so}`);
+    const { d, cho } = await thuMucHD();
+    await ghiTep(d, ten, tep);
+    veKho(`đã lưu “${tenSach(ten)}” vào ${cho}`);
+  } catch (e) { $("ttKho").innerHTML = `<b>${KHO.h.name}</b> — <span style="color:#c92a2a">không lưu được: ${e.message}</span>`; }
+}
+// có hoá đơn: lưu hoá đơn + chép hợp đồng thành "81. Hợp đồng Minh Khôi - hoá đơn 81", bỏ bản hợp đồng chưa có số
+async function luuHoaDon(f) {
+  if (!coKho || !KHO.h) return;
+  if (!(await quyenKho(true))) { veKho(); return; }
+  const n = soHD(), kh = A.tenNgan(HD && HD.a_ten), duoi = s => (/\.[a-z0-9]{2,5}$/i.exec(s) || [".pdf"])[0];
+  try {
+    const { d, cho } = await thuMucHD();
+    await ghiTep(d, `${n}. Hoá đơn ${kh}${duoi(f.name)}`, f);
+    let hd = TEP_HD, cu = [];
+    // nguồn: file hợp đồng vừa kéo vào, không thì bản đã lưu (có số hoặc chưa); chỉ xoá bản chưa có số
+    for await (const [ten, c] of d.entries()) if (c.kind === "file" && /^(\d+\. )?Hợp đồng /.test(ten)) { if (!/^\d/.test(ten)) cu.push(ten); if (!hd) hd = await c.getFile(); }
+    if (hd) {
+      await ghiTep(d, `${n}. Hợp đồng ${kh} - hoá đơn ${n}${duoi(hd.name)}`, hd);
+      for (const ten of cu) await d.removeEntry(ten);
+    }
+    veKho(`đã lưu hoá đơn ${n}${hd ? " + hợp đồng" : ""} vào ${cho}`);
   } catch (e) { $("ttKho").innerHTML = `<b>${KHO.h.name}</b> — <span style="color:#c92a2a">không lưu được: ${e.message}</span>`; }
 }
 (async () => { if (coKho) try { KHO.h = await khoDB(s => s.get("thuMuc")); } catch (e) {} veKho(); })();
