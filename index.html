@@ -220,7 +220,7 @@ table.tt td { padding:4px 6px 4px 0; vertical-align:middle; }
   const timM = (re, t) => new RegExp(re.source, re.flags.replace("d", "") + "d").exec(kd(t));
   const ngayChuKd = s => { const m = /ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*nam\s*(\d{4})/i.exec(kd(s)); return m ? `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}` : ""; };
   const W = s => s.replace(/ /g, String.raw`\s*`); // giữa các chữ của nhãn: có hoặc không dấu cách (OCR hay dính chữ)
-  const NHANKD = W(String.raw`(?:dia chi(?: (?:dkkd|tru so(?: chinh)?|gui thu))?|dien thoai|email|emai|fax|ma so thue|mst|ma so doanh nghiep|gmail|stk(?: cong ty)?|so tai khoan|tai khoan(?: so)?|nguoi dai dien|dai dien(?: theo phap luat| boi| la)?|chuc vu|sau day)`);
+  const NHANKD = W(String.raw`(?:dia chi(?: (?:dkkd|tru so(?: chinh)?|gui thu))?|dien thoai|email|emai|fax|ma so thue|mst|ma so doanh nghiep|gmail|stk(?: cong ty)?|so tai khoan|tai khoan(?: so)?|nguoi dai die[nmp]|dai die[nmp](?: theo phap luat| boi| la)?|chuc vu|sau day)`);
   const truong = (s, nhan) => caiDau(caiDau(tim(new RegExp(String.raw`(?:^|[\s.;—–-])` + W(nhan) + String.raw`\s*:\s*(.*?)\s*(?=[\s.;—–-]` + NHANKD + String.raw`\s*:|sau day|hai ben|$)`, "i"), s)).replace(/\.\s+\S$/, "")); // OCR thừa 1 ký tự cuối
   const boNgoac = s => s.replace(/\s*\(([^)]*)\)/g, (m, x) => /^\s*ben\b|khong|phai\b/i.test(kd(x)) ? "" : m); // bỏ "(Bên thuê vận chuyển)", "(không phải là đá hộc)"
   const tenTau = s => {
@@ -249,21 +249,21 @@ table.tt td { padding:4px 6px 4px 0; vertical-align:middle; }
     const ben = (s, k) => {
       r[k + "_ten"] = caiDau(boNgoac(tim(/^\s*(.*?)\s*(?=dia chi)/i, s)));
       r[k + "_dia_chi"] = truong(s, String.raw`dia chi(?:\s*(?:dkkd|tru so(?: chinh)?))?`);
-      r[k + "_mst"] = tim(/(?:ma so thue|mst|ma so doanh nghiep)\s*:\s*([\d-]+)/i, s);
-      r[k + "_dai_dien"] = boOngBa(truong(s, String.raw`(?:nguoi dai dien|dai dien)(?: theo phap luat| boi| la)?`));
+      r[k + "_mst"] = tim(/(?:ma\s*so\s*thue|mst|ma\s*so\s*doanh\s*nghiep)\s*:\s*([\d-]+)/i, s);
+      r[k + "_dai_dien"] = boOngBa(truong(s, String.raw`(?:nguoi dai die[nmp]|dai die[nmp])(?: theo phap luat| boi| la)?`));
       r[k + "_chuc_vu"] = hoaDauCau(truong(s, "chuc vu"));
       r[k + "_tk"] = truong(s, String.raw`(?:so tai khoan|tai khoan(?: so)?)`);
     };
     ben(thue, "a"); ben(ac, "b");
     const nd = dau < 0 ? f : f.slice(dau + gt.length), N = kd(nd);
     const HETKD = String.raw`(?=\s+-\s|\s*;|\s+\d+(?:\.\d+)?\s*[.,]?\s+[A-Za-z]|\s+[a-z]\)\s|\s+DIEU\b|\s+Dieu\s+\d|$)`;
-    const muc = nhan => caiDau(tim(new RegExp(String.raw`(?:^|[\s.;])` + W(nhan) + String.raw`\s*:\s*(?:-\s*)?(?:\([^)]*\)\s*)?(?:tai\s+)?(.*?)` + HETKD, "i"), nd));
+    const muc = nhan => caiDau(tim(new RegExp(String.raw`(?:^|[\s.;])` + W(nhan) + String.raw`\s*[:;]\s*(?:-\s*)?(?:\([^)]*\)\s*)?(?:tai\s+)?(.*?)` + HETKD, "i"), nd));
     let hang = muc(String.raw`(?:loai hang hoa|loai hang|hang hoa|ten hang(?: hoa)?)(?:\s*\/\s*so luong)?`);
     hang = boNgoac(hang).replace(/\(\s*(.*?)\s*\)/, " $1 ");
     if (/roi/i.test(kd(muc("quy cach"))) && !/roi/i.test(kd(hang))) hang += " dạng rời";
     r.hang = hang.replace(/\s+/g, " ").trim();
-    const mKL = timM(/(?:khoi luong|san luong)(?: hang)?(?: du kien| van chuyen)?\s*:\s*(?:toi thieu|khoang|toi da|du kien)?\s*(\d[\d.,]*)\s*(tan|m3|chuyen)?/i, nd);
-    r.kl_dk = mKL ? soVN(nd.slice(mKL.indices[1][0], mKL.indices[1][1])) : NaN;
+    const mKL = timM(/(?:khoi luong|san luong)(?: hang)?(?: du kien| van chuyen)?\s*:\s*(?:toi thieu|khoang|toi da|du kien)?\s*(\d[\d.,]*(?::\d{3}(?!\d))?)\s*(tan|m3|chuyen)?/i, nd);
+    r.kl_dk = mKL ? soVN(nd.slice(mKL.indices[1][0], mKL.indices[1][1]).replace(":", ".")) : NaN;
     r.dvt = mKL && mKL[2] ? nd.slice(mKL.indices[2][0], mKL.indices[2][1]) : "tấn";
     r.tau = tenTau(tim(/(?:ten\s*tau(?:\s*\/\s*so\s*dang\s*ky)?|phuong\s*tien\s*van\s*chuyen)\s*:\s*(.*?)\s*(?:;|\.?\s*TTTP|[\s–—-]+trong tai|\s+-\s|\s\d+\.\d+\s|\s\d\.\s|$)/i, nd));
     r.cang_xep = boDauCang(muc(String.raw`(?:cang|dia diem) (?:xep|nhan) hang`)); r.cang_do = boDauCang(muc(String.raw`(?:cang|dia diem) (?:do|tra|giao) hang`));
