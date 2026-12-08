@@ -638,15 +638,14 @@ async function lamFile(mau, dau) {
 }
 document.querySelectorAll("[data-pdf]").forEach(b => b.onclick = async () => {
   const r = await lamFile(b.dataset.pdf, !!b.dataset.dau); if (!r) return;
-  const ten = tenKho(b.dataset.pdf, !!b.dataset.dau);
-  await luuVaoKho(ten, new Blob([r.out]));
-  try { await inPDF(r.out, ten.replace(/\.docx$/, "")); } catch (e) { alert("Không dựng được PDF: " + e.message + "\nChị dùng nút Word rồi Lưu thành PDF trong Word nhé."); }
+  await luuWord(b.dataset.pdf);
+  try { await inPDF(r.out, tenKho(b.dataset.pdf, !!b.dataset.dau).replace(/\.docx$/, "")); } catch (e) { alert("Không dựng được PDF: " + e.message + "\nChị dùng nút Word rồi Lưu thành PDF trong Word nhé."); }
 });
 document.querySelectorAll("[data-mau]").forEach(b => b.onclick = async () => {
   const mau = b.dataset.mau, dau = !!b.dataset.dau;
   const r = await lamFile(mau, dau); if (!r) return;
   const out = r.out, ten = r.ten + ".docx";
-  luuVaoKho(tenKho(mau, dau), new Blob([out]));
+  luuWord(mau);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
   a.download = ten; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -689,6 +688,20 @@ const tenKho = (mau, dau) => {
   if (mau === "tam-ung") return `${n ? n + ". " : ""}Đề nghị tạm ứng ${kh}${n ? "" : " " + ($("ngayVB").value || "").split("-").reverse().join("-")}${co}.docx`;
   return `${n ? n + ". " : ""}${mau === "de-nghi-tt" ? "Đề nghị thanh toán" : "Biên bản quyết toán"} ${kh}${co}.docx`;
 };
+// thư mục chỉ giữ 1 file Word mỗi loại (chị dặn 08/12): tên cố định, bấm lại thì ghi đè; ĐNTU/ĐNTT lưu bản có dấu nếu đã chọn ảnh dấu
+async function luuWord(mau) {
+  if (!coKho || !KHO.h) return;
+  const dau = mau !== "quyet-toan" && !!DAU;
+  try {
+    const out = await A.taoDocx(JSZip, b64(MAU[mau]), A.giaTri(HD, mau === "tam-ung" ? null : HDON, them(dau)), dau ? b64(DAU) : null);
+    const ten = tenKho(mau, false);
+    await luuVaoKho(ten, new Blob([out]));
+    if (!(await quyenKho(false))) return;
+    const { d } = await thuMucHD(), goc = ten.replace(/\.docx$/, ""), cu = []; // bỏ bản thừa của bản trước: "… (có dấu).docx"
+    for await (const [t, c] of d.entries()) if (c.kind === "file" && t !== tenSach(ten) && t.startsWith(tenSach(goc)) && /\(có dấu\)\.docx$/.test(t)) cu.push(t);
+    for (const t of cu) await d.removeEntry(t);
+  } catch (e) { $("ttKho").innerHTML = `<b>${KHO.h.name}</b> — <span style="color:#c92a2a">không lưu được: ${e.message}</span>`; }
+}
 async function thuMucHD() {
   const khach = tenSach(A.tenThuong(HD && HD.a_ten)) || "Chưa rõ khách hàng", so = tenSach(HD && HD.so_hd && HD.so_hd.replace(/\//g, "-")) || "Chưa rõ số hợp đồng";
   return { d: await (await KHO.h.getDirectoryHandle(khach, { create: true })).getDirectoryHandle(so, { create: true }), cho: `${khach} › ${so}` };
